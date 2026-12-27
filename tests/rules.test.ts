@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canWatch, computeStats, formatDuration, getAdjacentLessons, getProgressState, getResumeLesson, flattenLessons, searchCatalog, slugify } from '../shared/rules';
 import type { Course, LessonSummary } from '../shared/types';
-import { buildEmbedUrl, parseVideoInput, videoToInput } from '../shared/video';
+import { buildEmbedUrl, isFinished, parseVideoInput, PLAYER_ORIGINS, playerHandshake, videoToInput } from '../shared/video';
 
 const lesson = (id: string, extra: Partial<LessonSummary> = {}): LessonSummary =>
   ({ id, slug: id, title: id, durationSeconds: 60, isPreview: false, completed: false, locked: false, ...extra });
@@ -67,7 +67,8 @@ describe('vídeo', () => {
   });
   it.each([
     'https://vk.com/video-22822305_456239018', 'https://vkvideo.ru/video-22822305_456239018',
-    'https://vk.com/videos-1?z=video-22822305_456239018%2Fpl_-1',
+    'https://vk.com/videos-1?z=video-22822305_456239018%2Fpl_-1', 'https://vk.ru/video-22822305_456239018',
+    '<iframe src="https://vk.ru/video_ext.php?oid=-22822305&id=456239018&hd=2"></iframe>',
   ])('lê VK: %s', (input) => {
     expect(parseVideoInput(input)).toEqual({ provider: 'vk', videoId: '-22822305_456239018', hash: null });
   });
@@ -79,5 +80,29 @@ describe('vídeo', () => {
   });
   it.each(['', 'qualquer coisa', 'https://youtube.com.exemplo.com/watch?v=aqz-KE-bpKQ', 'https://vimeo.com/1', 'javascript:alert(1)', 'https://youtu.be/curto'])('recusa: %s', (input) => {
     expect(parseVideoInput(input)).toBeNull();
+  });
+  it('aceita mensagens do player do VK vindas de vk.ru', () => {
+    expect(PLAYER_ORIGINS.vk).toContain('https://vk.ru');
+  });
+  it('manda o aviso que cada player espera para começar a enviar eventos', () => {
+    expect(playerHandshake('vk')).toEqual({ method: 'init' });
+    expect(JSON.parse(playerHandshake('youtube') as string)).toEqual({ event: 'listening', id: 1, channel: 'widget' });
+  });
+  it.each([
+    ['vk', { event: 'ended' }],
+    ['youtube', JSON.stringify({ event: 'onStateChange', info: 0 })],
+    ['youtube', JSON.stringify({ event: 'infoDelivery', info: { playerState: 0, currentTime: 10 } })],
+  ] as const)('reconhece o fim do vídeo (%s)', (provider, message) => {
+    expect(isFinished(provider, message)).toBe(true);
+  });
+  it.each([
+    ['vk', { event: 'timeupdate' }],
+    ['vk', { event: 'paused' }],
+    ['youtube', JSON.stringify({ event: 'onStateChange', info: 1 })],
+    ['youtube', JSON.stringify({ event: 'infoDelivery', info: { playerState: 1 } })],
+    ['youtube', 'não é json'],
+    ['vk', null],
+  ] as const)('não conclui com outras mensagens (%s)', (provider, message) => {
+    expect(isFinished(provider, message)).toBe(false);
   });
 });
