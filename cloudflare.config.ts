@@ -13,7 +13,7 @@ export default defineConfig({
       AUTH_SECRET: bindings.secret(),
       LOGIN_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 10, period: 60 } }),
       // Link do botão "Quero participar" na página inicial (ex.: https://wa.me/55...). Vazio esconde o botão.
-      CONTACT_URL: bindings.text(''),
+      CONTACT_URL: bindings.text('https://wa.me/5527997161942'),
     },
   },
 });
